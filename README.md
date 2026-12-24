@@ -82,6 +82,16 @@ print(result)
 
 ## Deploy the API Service
 
+### Static site on Vercel
+The repository root contains a static landing page (`index.html`) that Vercel can deploy without a
+build step. Import this repository in Vercel, keep the project root as the repository root, and
+leave the framework preset, build command, and output directory unset. Pushes to the connected
+branch will trigger deployments.
+
+This only deploys the informational site. The vLLM inference API requires a CUDA-compatible GPU
+host and is not included in the Vercel static deployment; deploy it separately using the options
+below.
+
 ### Prerequisites
 - Linux host with an **NVIDIA GPU** (CUDA 12.4-compatible driver)
 - **Docker** + **NVIDIA Container Toolkit** (for containerized deployment), or **Python 3.10–3.12** with CUDA

@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta
+      name="description"
+      content="AlphaSpace uses spatial tokens to help language models plan precise robotic actions."
+    >
+    <meta name="theme-color" content="#101510">
+    <title>AlphaSpace — Spatial intelligence with tokens</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #101510;
+        --surface: #171e18;
+        --text: #f0f3e8;
+        --muted: #a7b2a1;
+        --accent: #c6f36b;
+        --line: #303b30;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background:
+          radial-gradient(ellipse at 75% 15%, rgb(198 243 107 / 9%), transparent 34rem),
+          var(--bg);
+        color: var(--text);
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+          sans-serif;
+        line-height: 1.6;
+      }
+
+      a {
+        color: inherit;
+      }
+
+      .shell {
+        width: min(1120px, calc(100% - 40px));
+        margin: 0 auto;
+      }
+
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 24px 0;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .brand {
+        color: var(--text);
+        font-size: 1.1rem;
+        font-weight: 750;
+        letter-spacing: -0.04em;
+        text-decoration: none;
+      }
+
+      nav {
+        display: flex;
+        gap: 24px;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+
+      nav a {
+        text-decoration: none;
+      }
+
+      nav a:hover,
+      .text-link:hover {
+        color: var(--accent);
+      }
+
+      .hero {
+        display: grid;
+        grid-template-columns: 1fr 0.9fr;
+        align-items: center;
+        gap: 56px;
+        padding: 82px 0 76px;
+      }
+
+      .eyebrow {
+        color: var(--accent);
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+
+      h1,
+      h2,
+      p {
+        margin-top: 0;
+      }
+
+      h1 {
+        max-width: 650px;
+        margin-bottom: 20px;
+        font-size: clamp(2.9rem, 7vw, 5.7rem);
+        letter-spacing: -0.075em;
+        line-height: 0.99;
+      }
+
+      h1 span {
+        color: var(--accent);
+      }
+
+      .hero-copy > p {
+        max-width: 540px;
+        color: var(--muted);
+        font-size: 1.1rem;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 28px;
+      }
+
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 46px;
+        padding: 0 18px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        color: var(--text);
+        font-size: 0.92rem;
+        font-weight: 650;
+        text-decoration: none;
+        transition: border-color 150ms ease, transform 150ms ease;
+      }
+
+      .button:hover {
+        border-color: var(--accent);
+        transform: translateY(-2px);
+      }
+
+      .button.primary {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: #17200f;
+      }
+
+      .demo {
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--surface);
+        box-shadow: 0 28px 80px rgb(0 0 0 / 28%);
+      }
+
+      .demo img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 1.5;
+        object-fit: cover;
+      }
+
+      .demo-caption {
+        padding: 14px 18px;
+        color: var(--muted);
+        font-size: 0.84rem;
+      }
+
+      .section {
+        padding: 64px 0;
+        border-top: 1px solid var(--line);
+      }
+
+      .section-heading {
+        max-width: 620px;
+        margin-bottom: 30px;
+      }
+
+      h2 {
+        margin-bottom: 10px;
+        font-size: clamp(1.8rem, 4vw, 2.7rem);
+        letter-spacing: -0.055em;
+        line-height: 1.1;
+      }
+
+      .section-heading p,
+      .card p,
+      .note {
+        color: var(--muted);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+      }
+
+      .card {
+        min-height: 190px;
+        padding: 22px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: linear-gradient(145deg, rgb(255 255 255 / 3%), transparent);
+      }
+
+      .card-number {
+        margin-bottom: 24px;
+        color: var(--accent);
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+      }
+
+      .card h3 {
+        margin: 0 0 8px;
+        font-size: 1.08rem;
+      }
+
+      .card p {
+        margin-bottom: 0;
+        font-size: 0.92rem;
+      }
+
+      .split {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 64px;
+        align-items: start;
+      }
+
+      .code {
+        overflow-x: auto;
+        margin: 0;
+        padding: 20px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #0b100c;
+        color: #d3e2ca;
+        font: 0.85rem/1.8 ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      .text-link {
+        color: var(--accent);
+        font-weight: 650;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 4px;
+      }
+
+      .note {
+        margin-top: 16px;
+        font-size: 0.84rem;
+      }
+
+      footer {
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        padding: 24px 0 36px;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 0.84rem;
+      }
+
+      footer a {
+        color: var(--text);
+        text-decoration: none;
+      }
+
+      @media (max-width: 760px) {
+        .hero,
+        .split {
+          grid-template-columns: 1fr;
+          gap: 32px;
+        }
+
+        .hero {
+          padding: 60px 0;
+        }
+
+        .grid {
+          grid-template-columns: 1fr;
+        }
+
+        .card {
+          min-height: auto;
+        }
+
+        .card-number {
+          margin-bottom: 14px;
+        }
+      }
+
+      @media (max-width: 480px) {
+        .shell {
+          width: min(100% - 28px, 1120px);
+        }
+
+        header {
+          align-items: flex-start;
+          gap: 12px;
+        }
+
+        nav {
+          gap: 12px;
+          font-size: 0.8rem;
+        }
+
+        footer {
+          flex-direction: column;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <header>
+        <a class="brand" href="#top" aria-label="AlphaSpace home">α AlphaSpace</a>
+        <nav aria-label="Main navigation">
+          <a href="#approach">Approach</a>
+          <a href="#try-it">Try it</a>
+          <a href="https://github.com/MMABSOUT/space-thinker">GitHub</a>
+        </nav>
+      </header>
+
+      <main id="top">
+        <section class="hero" aria-labelledby="hero-title">
+          <div class="hero-copy">
+            <div class="eyebrow">Spatial intelligence with tokens</div>
+            <h1 id="hero-title">Give language models a <span>sense of space.</span></h1>
+            <p>
+              AlphaSpace turns a robot's workspace into structured spatial tokens, so a language
+              model can reason about object positions and plan precise manipulation actions.
+            </p>
+            <div class="actions">
+              <a class="button primary" href="https://arxiv.org/abs/2503.18769">Read the paper</a>
+              <a class="button" href="https://huggingface.co/homebrewltd/AlphaSpace-1.5B">
+                Explore the model
+              </a>
+            </div>
+          </div>
+          <div class="demo">
+            <img
+              src="ezgif-725a7d9cda83ca.gif"
+              alt="Robot arm precisely placing a red cube on a target platform"
+              width="600"
+              height="400"
+            >
+            <div class="demo-caption">From a symbolic scene description to a sequence of robot actions.</div>
+          </div>
+        </section>
+
+        <section class="section" id="approach" aria-labelledby="approach-title">
+          <div class="section-heading">
+            <div class="eyebrow">A compact world model</div>
+            <h2 id="approach-title">Describe the scene. Plan the action.</h2>
+            <p>
+              Positions, object properties, and empty space are represented as tokens in a
+              structured desk map—not pixels from a camera.
+            </p>
+          </div>
+          <div class="grid">
+            <article class="card">
+              <div class="card-number">01 / POSITION</div>
+              <h3>Coarse to precise</h3>
+              <p>A 25×25 global grid and a 4×4 local grid encode positions across the workspace.</p>
+            </article>
+            <article class="card">
+              <div class="card-number">02 / OBJECTS</div>
+              <h3>Readable attributes</h3>
+              <p>Tokens combine object color and type with position and height information.</p>
+            </article>
+            <article class="card">
+              <div class="card-number">03 / ACTIONS</div>
+              <h3>Structured outputs</h3>
+              <p>The model returns discrete coordinates, gripper orientation, height, and state.</p>
+            </article>
+          </div>
+        </section>
+
+        <section class="section split" id="try-it" aria-labelledby="try-title">
+          <div>
+            <div class="eyebrow">Get started</div>
+            <h2 id="try-title">Try the model or run the API.</h2>
+            <p class="note">
+              Load the model directly with Transformers, or deploy the FastAPI service on a
+              CUDA-compatible GPU host.
+            </p>
+            <p>
+              <a
+                class="text-link"
+                href="https://github.com/MMABSOUT/space-thinker#try-it-yourself"
+              >Read the usage guide →</a>
+            </p>
+          </div>
+          <pre class="code"><code>from utils import SYSTEM_PROMPT, tokenize_desk
+
+desk, heights = tokenize_desk([
+    {"red-cube": [51, 43, 17]},
+])
+prompt = SYSTEM_PROMPT.format(
+    object_height=heights,
+    instruction="Pick up the red cube",
+    TABLE_MAP=desk,
+)</code></pre>
+        </section>
+      </main>
+
+      <footer>
+        <span>AlphaSpace · Spatial reasoning for robotic actions</span>
+        <span><a href="https://github.com/MMABSOUT/space-thinker">Open-source project on GitHub</a></span>
+      </footer>
+    </div>
+  </body>
+</html>
