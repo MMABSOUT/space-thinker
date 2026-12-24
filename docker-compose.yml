@@ -1,0 +1,40 @@
+services:
+  robot-reasoning-api:
+    build:
+      context: .
+      dockerfile: service/Dockerfile
+    image: robot-reasoning-api:latest
+    container_name: robot-reasoning-service
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8000"
+      MODEL_PATH: "${MODEL_PATH:-homebrewltd/AlphaSpace-1.5B}"
+      GPU_MEMORY_UTILIZATION: "${GPU_MEMORY_UTILIZATION:-0.7}"
+      MAX_MODEL_LEN: "${MAX_MODEL_LEN:-4096}"
+      MAX_CONCURRENT_REQUESTS: "${MAX_CONCURRENT_REQUESTS:-10}"
+      USE_CHAT_TEMPLATE: "${USE_CHAT_TEMPLATE:-false}"
+      HF_TOKEN: "${HF_TOKEN:-}"
+    volumes:
+      - "${HF_CACHE_DIR:-~/.cache/huggingface}:/root/.cache/huggingface"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 180s

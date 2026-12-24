@@ -1,5 +1,5 @@
-fastapi
-pydantic
-Requests
-uvicorn
-vllm
+fastapi>=0.110,<1.0
+pydantic>=2.0,<3.0
+requests>=2.31,<3.0
+uvicorn>=0.29,<1.0
+vllm>=0.6.0

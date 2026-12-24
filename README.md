@@ -10,7 +10,7 @@ AlphaSpace lets language models understand and manipulate objects in 3D space wi
 
 Traditional robots need computer vision to see objects. We've created a different approach: structured tokens that encode spatial information, allowing language models to reason about position, orientation, and physical relationships between objects.
 
-#### 🤔 How it Works:  A Token-Based Approach
+#### 🤔 How it Works: A Token-Based Approach
 
 AlphaSpace uses a hierarchical position-based token system:
 1. **Global position tokens**: Represent a 25x25 grid (`<|row-col|>`, e.g., `<|5-10|>`)
@@ -19,6 +19,7 @@ AlphaSpace uses a hierarchical position-based token system:
 4. **State tokens**: Special indicators like `<|empty|>`, `<|origin|>`, and `<|target|>`
 
 Our specialized training teaches models to manipulate these tokens to solve spatial problems.
+
 #### 🔥 Why it matters
 
 - **No cameras needed**: Pure language-based spatial reasoning
@@ -35,12 +36,13 @@ Our specialized training teaches models to manipulate these tokens to solve spat
 ## Try it yourself
 
 ```python
-from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, pipeline
 import torch
-from utils import tokenize_desk, SYSTEM_PROMPT
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from utils import SYSTEM_PROMPT, tokenize_desk
 
-# Load the mode
-
+# Load the model
+model_path = "homebrewltd/AlphaSpace-1.5B"
+device = "cuda" if torch.cuda.is_available() else "cpu"
 
 model = AutoModelForCausalLM.from_pretrained(model_path, torch_dtype=torch.bfloat16).to(device)
 tokenizer = AutoTokenizer.from_pretrained(model_path)
@@ -56,21 +58,111 @@ objects = [
 # Give a natural language instruction
 instruction = "Throw the red cube on top of the blue cylinder"
 desk, object_height = tokenize_desk(objects)
-final_instruction = SYSTEM_PROMPT.format(object_height=object_height,instruction=instruction,TABLE_MAP=desk)
-chat = [
-    {"role": "user", "content": final_instruction.strip()}
-]
-tokenized_chat = tokenizer.apply_chat_template(chat, tokenize=True, add_generation_prompt=True, use_system_prompt=False, return_tensors="pt")
-# print(len(tokenized_chat[0]))
+final_instruction = SYSTEM_PROMPT.format(
+    object_height=object_height,
+    instruction=instruction,
+    TABLE_MAP=desk,
+)
+chat = [{"role": "user", "content": final_instruction.strip()}]
+tokenized_chat = tokenizer.apply_chat_template(
+    chat,
+    tokenize=True,
+    add_generation_prompt=True,
+    return_tensors="pt",
+)
 generated_ids = model.generate(
-    tokenized_chat.to("cuda"),
+    tokenized_chat.to(device),
     max_new_tokens=2048,
     do_sample=False,
-    temperature=0.6,
 )
 # Get the solution
 result = tokenizer.decode(generated_ids[0][tokenized_chat.shape[1]:], skip_special_tokens=True)
 print(result)
+```
+
+## Deploy the API Service
+
+### Prerequisites
+- Linux host with an **NVIDIA GPU** (CUDA 12.4-compatible driver)
+- **Docker** + **NVIDIA Container Toolkit** (for containerized deployment), or **Python 3.10–3.12** with CUDA
+
+### Option 1: Docker Compose (Recommended)
+```bash
+cp .env.example .env  # Optional: customize model, port, or HF_TOKEN
+docker compose up -d --build
+docker compose logs -f
+```
+
+### Option 2: Docker Build & Run Script
+```bash
+./service/build_run.sh
+```
+The script builds from the repository root (so shared `utils.py` is included), mounts `~/.cache/huggingface` to avoid re-downloading the model, and replaces any existing container with the same name. Override settings via env vars (`PORT`, `MODEL_PATH`, `GPU_MEMORY_UTILIZATION`, `MAX_MODEL_LEN`, `MAX_CONCURRENT_REQUESTS`, `USE_CHAT_TEMPLATE`, `HF_TOKEN`).
+
+### Option 3: Direct Python Execution
+```bash
+pip install -r service/requirements.txt
+python3 service/api.py --host 0.0.0.0 --port 8000 --model homebrewltd/AlphaSpace-1.5B
+```
+
+### Configuration Reference
+| Env Variable | CLI Flag (`service/api.py`) | Default |
+| :--- | :--- | :--- |
+| `HOST` | `--host` | `0.0.0.0` |
+| `PORT` | `--port` | `8000` |
+| `MODEL_PATH` | `--model` | `homebrewltd/AlphaSpace-1.5B` |
+| `GPU_MEMORY_UTILIZATION` | `--gpu-memory-utilization` | `0.7` |
+| `MAX_MODEL_LEN` | `--max-model-len` | `4096` |
+| `MAX_CONCURRENT_REQUESTS` | `--max-concurrent-requests` | `10` |
+| `USE_CHAT_TEMPLATE` | `--use-chat-template` | `false` |
+| `HF_TOKEN` | — | *(empty)* |
+| `HF_CACHE_DIR` | — | `~/.cache/huggingface` |
+
+### Verify the Service
+```bash
+# Readiness health check (returns 503 while initializing, 200 when healthy)
+curl http://localhost:8000/health
+
+# Run the example client
+python3 service/client.py --url http://localhost:8000
+```
+
+Or call `/robot/task` directly:
+```bash
+curl -X POST http://localhost:8000/robot/task \
+  -H "Content-Type: application/json" \
+  -d '{
+    "instruction": "Stack the black cube on top of the red cube",
+    "objects": [
+      {"red-cube": [51, 43, 17]},
+      {"black-cube": [44, 58, 17]},
+      {"purple-cube": [74, 59, 17]},
+      {"green-cube": [65, 82, 17]}
+    ]
+  }'
+```
+
+## Synthetic Data Generation
+
+Generate a local JSON dataset (pass `--push-to-hub --repo-id <org/name>` only if uploading to Hugging Face Hub):
+
+```bash
+python3 synthetic_data_pick_place.py \
+  --placing 100 \
+  --stacking 100 \
+  --moving 50 \
+  --unique-placing 50 \
+  --unique-stacking 50 \
+  --seed 42 \
+  --output synthetic_robotic_data.json
+```
+
+## Development & Testing
+
+```bash
+pip install fastapi pydantic requests uvicorn httpx pytest ruff
+ruff check .
+pytest
 ```
 
 ## Looking ahead
@@ -102,6 +194,7 @@ We're looking for collaborators and plan to expand the model's capabilities to i
 
 - [llama-factory](https://github.com/hiyouga/LLaMA-Factory)
 - [Deepseek](https://github.com/deepseek-ai/DeepSeek-R1)
+
 ---
 
-*AlphaSpace was created by [Menlo Reseach](https://www.menlo.ai/). If you use it in your research, please cite our [paper](https://arxiv.org/abs/2503.18769).*
+*AlphaSpace was created by [Menlo Research](https://www.menlo.ai/). If you use it in your research, please cite our [paper](https://arxiv.org/abs/2503.18769).*

@@ -1,41 +1,40 @@
-import random
-import json
-import math
 import argparse
-from datasets import Dataset
+import json
+import random
+
 from utils import (
     SYSTEM_PROMPT,
-    objects,
-    colors,
     Thinking_Format_Move,
     Thinking_Format_Place,
     Thinking_Format_Stack,
-    tokenize_desk
+    colors,
+    objects,
+    tokenize_desk,
 )
-    
+
 
 def convert_solution(actions, to_tokenized=True):
     """
     Convert a solution from 100x100 format to 25x25 format with tokenized positioning
-    
+
     Args:
         actions: List of 7D actions in format [x_100, y_100, z, roll, pitch, yaw, gripper]
         to_tokenized: If True, convert to <row-col> format, otherwise use (row,col)
-        
+
     Returns:
         List of converted actions
     """
     converted_actions = []
-    
+
     for action in actions:
         x_100, y_100, z, roll, pitch, yaw, gripper = action
-        
+
         # Convert from 100x100 to 25x25
         x_25 = x_100 // 4
         y_25 = y_100 // 4
         local_x_25 = x_100 % 4
         local_y_25 = y_100 % 4
-        
+
         if to_tokenized:
             # Format as <|row-col|>
             position = f"<|{x_25}-{y_25}|>"
@@ -44,9 +43,9 @@ def convert_solution(actions, to_tokenized=True):
         else:
             # Format as tuple (row,col)
             converted_action = [(x_25, y_25), (local_x_25, local_y_25), z, roll, pitch, yaw, gripper]
-            
+
         converted_actions.append(converted_action)
-    
+
     return converted_actions
 
 def discretize_object(objects_pos: list):
@@ -62,15 +61,16 @@ def discretize_object(objects_pos: list):
 def generate_task_unique(task_type):
     """
     Generate synthetic robotic data samples with unique objects (except containers).
-    
+
     Args:
         task_type: Type of task to generate (placing, move, stack)
-        
+
     Returns:
         Dictionary of generated data sample
     """
-    global objects, colors, SYSTEM_PROMPT, Thinking_Format_Stack, Thinking_Format_Place
-    
+    if task_type not in {"placing", "move", "stack", "stacking"}:
+        raise ValueError(f"Unsupported task_type: {task_type!r}")
+
     num_objects = random.randint(4, 6)
     scene_objects = []
     used_descriptions = set()
@@ -78,14 +78,14 @@ def generate_task_unique(task_type):
     source_obj = []
     target_obj = []
     used_object_types = set()
-    
+
     # Setup target object (container for placing task)
     if task_type == "placing":
         target_object_type = "container"
     else:
         target_object_type = random.choice(objects)
         used_object_types.add(target_object_type)
-        
+
     target_color = random.choice(colors)
     target_desc = f"{target_color}-{target_object_type}"
     target_x = random.randint(0, 98)
@@ -97,22 +97,22 @@ def generate_task_unique(task_type):
     target_obj.append({f"<|{target_color}|><|{target_object_type}|>": target_discrete_pos})
     used_descriptions.add(target_desc)
     positions.append((target_x, target_y))
-    
+
     available_objects = [obj for obj in objects if obj not in used_object_types or obj == "container"]
     if not available_objects:
-        available_objects = ["container"]  # Nếu hết loại đối tượng thì dùng container
-        
+        available_objects = ["container"]  # Fall back to container when object types are exhausted
+
     source_object_type = random.choice(available_objects)
     if source_object_type != "container":
         used_object_types.add(source_object_type)
-        
+
     source_color = random.choice(colors)
     source_desc = f"{source_color}-{source_object_type}"
-    
+
     while source_desc in used_descriptions:
         source_color = random.choice(colors)
         source_desc = f"{source_color}-{source_object_type}"
-    
+
     source_x, source_y = generate_position_with_min_distance(positions, 4)
     source_z = random.randint(1, 30)
     source_position = [source_x, source_y, source_z]
@@ -121,77 +121,77 @@ def generate_task_unique(task_type):
     source_obj.append({f"<|{source_color}|><|{source_object_type}|>": source_discrete_pos})
     used_descriptions.add(source_desc)
     positions.append((source_x, source_y))
-    
+
     # Add 1-2 additional containers with different colors for placing task
     if task_type == "placing":
         num_extra_containers = random.randint(1, 2)
         for _ in range(num_extra_containers):
             extra_container_color = random.choice(colors)
             extra_container_desc = f"{extra_container_color}-container"
-            
+
             # Ensure we don't duplicate container colors
             while extra_container_desc in used_descriptions:
                 extra_container_color = random.choice(colors)
                 extra_container_desc = f"{extra_container_color}-container"
-            
+
             extra_x, extra_y = generate_position_with_min_distance(positions, 4)
             extra_z = random.randint(1, 30)
-            
+
             scene_objects.append({extra_container_desc: [extra_x, extra_y, extra_z]})
             used_descriptions.add(extra_container_desc)
             positions.append((extra_x, extra_y))
-    
+
     # Calculate how many more objects to add
     remaining_objects = num_objects - 2  # source and target already added
     if task_type == "placing":
         remaining_objects -= num_extra_containers  # account for the extra containers
-    
+
     # Add remaining additional objects (ensuring uniqueness except for containers)
     for _ in range(remaining_objects):
         available_objects = [obj for obj in objects if obj not in used_object_types or obj == "container"]
         if not available_objects:
-            available_objects = ["container"] 
-            
+            available_objects = ["container"]
+
         obj = random.choice(available_objects)
         if obj != "container":
             used_object_types.add(obj)
-            
+
         color = random.choice(colors)
         desc = f"{color}-{obj}"
-        
+
         while desc in used_descriptions:
             color = random.choice(colors)
             desc = f"{color}-{obj}"
-        
+
         x, y = generate_position_with_min_distance(positions, 4)
         z = random.randint(1, 30)
-        
+
         scene_objects.append({desc: [x, y, z]})
         used_descriptions.add(desc)
         positions.append((x, y))
-    
+
     random.shuffle(scene_objects)
-    
+
     # Create instruction based on task type
     if task_type == "placing":
-        instruction = f"Pick up the {source_object_type} and place it into the {target_color} {target_object_type}"  
-                       
+        instruction = f"Pick up the {source_object_type} and place it into the {target_color} {target_object_type}"
+
     elif task_type == "move":
         instruction = f"Move the {source_object_type} to {json.dumps(target_position)}"
-    else: 
+    else:
         instruction_list = [f"Stack the {source_object_type} on top of the {target_object_type}",
                        f"Stack the {target_object_type} and the {source_object_type} in sequence.",
                        ]
         instruction = instruction_list[random.randint(0,1)]
-    
+
     roll, pitch, yaw = 0, 60, 90
-    
+
     # Calculate end position based on task type
     if task_type == "placing" or task_type == "move":
         end_z = target_z
-    else: 
+    else:
         end_z = target_z + 1  # Position slightly above the target for stacking
-    
+
     solutions = [
         [source_x, source_y, random.randint(source_z+10, max(source_z+10, 15)), roll, pitch, yaw, 1],  # Approach with gripper open
         [source_x, source_y, 0, roll, pitch, yaw, 1],  # Move to object with gripper open
@@ -229,28 +229,29 @@ def generate_task_unique(task_type):
         "solution": solutions,
         "Conversation": [user_part, assistant_part]
     }
-    
+
     return data_sample
 
 def generate_task(task_type):
     """
-    Generate synthetic robotic data samples.
-    
+    Generate a single synthetic robotic data sample.
+
     Args:
-        num_samples: Number of data samples to generate
-        
+        task_type: Type of task to generate (placing, move, stacking).
+
     Returns:
-        List of generated data samples
+        Dictionary of generated data sample.
     """
-    global objects, colors, SYSTEM_PROMPT, Thinking_Format_Stack, Thinking_Format_Place
-    
+    if task_type not in {"placing", "move", "stack", "stacking"}:
+        raise ValueError(f"Unsupported task_type: {task_type!r}")
+
     num_objects = random.randint(5, 7)
     scene_objects = []
     used_descriptions = set()
     positions = []
     source_obj = []
     target_obj = []
-    
+
     # Setup target object (container for placing task)
     if task_type == "placing":
         target_object_type = "container"
@@ -267,17 +268,17 @@ def generate_task(task_type):
     target_obj.append({f"<|{target_color}|><|{target_object_type}|>": target_discrete_pos})
     used_descriptions.add(target_desc)
     positions.append((target_x, target_y))
-    
+
     # Setup source object
     source_object_type = random.choice(objects)
     source_color = random.choice(colors)
     source_desc = f"{source_color}-{source_object_type}"
-    
+
     while source_desc in used_descriptions:
         source_color = random.choice(colors)
         source_object_type = random.choice(objects)
         source_desc = f"{source_color}-{source_object_type}"
-    
+
     source_x, source_y = generate_position_with_min_distance(positions, 4)
     source_z = random.randint(1, 30)
     source_position = [source_x, source_y, source_z]
@@ -286,71 +287,71 @@ def generate_task(task_type):
     source_obj.append({f"<|{source_color}|><|{source_object_type}|>": source_discrete_pos})
     used_descriptions.add(source_desc)
     positions.append((source_x, source_y))
-    
+
     # Add 1-2 additional containers with different colors for placing task
     if task_type == "placing":
         num_extra_containers = random.randint(1, 2)
         for _ in range(num_extra_containers):
             extra_container_color = random.choice(colors)
             extra_container_desc = f"{extra_container_color}-container"
-            
+
             # Ensure we don't duplicate container colors
             while extra_container_desc in used_descriptions:
                 extra_container_color = random.choice(colors)
                 extra_container_desc = f"{extra_container_color}-container"
-            
+
             extra_x, extra_y = generate_position_with_min_distance(positions, 4)
             extra_z = random.randint(1, 30)
-            
+
             scene_objects.append({extra_container_desc: [extra_x, extra_y, extra_z]})
             used_descriptions.add(extra_container_desc)
             positions.append((extra_x, extra_y))
-    
+
     # Calculate how many more objects to add
     remaining_objects = num_objects - 2  # source and target already added
     if task_type == "placing":
         remaining_objects -= num_extra_containers  # account for the extra containers
-    
+
     # Add remaining additional objects
     for _ in range(remaining_objects):
         obj = random.choice(objects)
         color = random.choice(colors)
         desc = f"{color}-{obj}"
-        
+
         while desc in used_descriptions:
             color = random.choice(colors)
             obj = random.choice(objects)
             desc = f"{color}-{obj}"
-        
+
         x, y = generate_position_with_min_distance(positions, 4)
         z = random.randint(1, 30)
-        
+
         scene_objects.append({desc: [x, y, z]})
         used_descriptions.add(desc)
         positions.append((x, y))
-    
+
     random.shuffle(scene_objects)
-    
+
     # Create instruction based on task type
     if task_type == "placing":
-        instruction = f"Pick up the {source_color} {source_object_type} and place it into the {target_color} {target_object_type}"  
-                       
+        instruction = f"Pick up the {source_color} {source_object_type} and place it into the {target_color} {target_object_type}"
+
     elif task_type == "move":
         instruction = f"Move the {source_color} {source_object_type} to {json.dumps(target_position)}"
-    else: 
+    else:
         instruction_list = [f"Stack the {source_color} {source_object_type} on top of the {target_color} {target_object_type}",
                        f"Stack the {target_color} {target_object_type} and the {source_color} {source_object_type} in sequence.",
                        ]
         instruction = instruction_list[random.randint(0,1)]
-    
+
     roll, pitch, yaw = 0, 60, 90
-    
+
     # Calculate end position based on task type
     if task_type == "placing" or task_type == "move":
         end_z = target_z
-    else: 
+    else:
         end_z = target_z + 1  # Position slightly above the target for stacking
-    
+
     solutions = [
         [source_x, source_y, random.randint(source_z+10, max(source_z+10, 15)), roll, pitch, yaw, 1],  # Approach with gripper open
         [source_x, source_y, 0, roll, pitch, yaw, 1],  # Move to object with gripper open
@@ -388,78 +389,122 @@ def generate_task(task_type):
         "solution": solutions,
         "Conversation": [user_part, assistant_part]
     }
-    
+
     return data_sample
 
-def generate_position_with_min_distance(existing_positions, min_distance):
-    while True:
+def generate_position_with_min_distance(existing_positions, min_distance, max_attempts=10000):
+    for _ in range(max_attempts):
         x = random.randint(0, 98)
         y = random.randint(0, 98)
-        
+
         if all((abs(x - pos[0]) >= min_distance or abs(y - pos[1]) >= min_distance) for pos in existing_positions):
             return x, y
+    raise RuntimeError(
+        f"Could not place object with min_distance={min_distance} after {max_attempts} attempts"
+    )
 
-def generate_robotic_data(num_placing_samples=5, num_stacking_samples=5, num_move_samples=5, number_unique_placing=70000, number_unique_stacking=30000):
+
+def generate_robotic_data(
+    num_placing_samples=5,
+    num_stacking_samples=5,
+    num_move_samples=5,
+    number_unique_placing=70000,
+    number_unique_stacking=30000,
+    push_to_hub=False,
+    repo_id="jan-hq/Pick-Place-Table-Reasoning-local-pos-v0.2",
+):
     data_samples = []
-    
+
     for _ in range(num_placing_samples):
         data_samples.append(generate_task("placing"))
-    
+
     for _ in range(num_stacking_samples):
         data_samples.append(generate_task("stacking"))
-        
+
     for _ in range(num_move_samples):
         data_samples.append(generate_task("move"))
-        
+
     for _ in range(number_unique_placing):
         data_samples.append(generate_task_unique("placing"))
+
     for _ in range(number_unique_stacking):
         data_samples.append(generate_task_unique("stacking"))
-    random.shuffle(data_samples)  # Shuffle to mix up the task types
-    def transform_list_to_dict(list_of_dicts):
-        result = {}
-        keys = list_of_dicts[0].keys()
-        for key in keys:
-            result[key] = [item[key] for item in list_of_dicts]
-        
-        return result
-    dict_format = transform_list_to_dict(data_samples)
-    dataset = Dataset.from_dict(dict_format)
-    dataset.push_to_hub("jan-hq/Pick-Place-Table-Reasoning-local-pos-v0.2", split="train")
+
+    random.shuffle(data_samples)
+
+    if push_to_hub and data_samples:
+        from datasets import Dataset
+
+        keys = data_samples[0].keys()
+        dict_format = {key: [item[key] for item in data_samples] for key in keys}
+        dataset = Dataset.from_dict(dict_format)
+        dataset.push_to_hub(repo_id, split="train")
+
     return data_samples
 
+
 def main():
-    parser = argparse.ArgumentParser(description='Generate synthetic robotic task data.')
-    parser.add_argument('--placing', type=int, default=100000, help='Number of placing task samples')
-    parser.add_argument('--stacking', type=int, default=120000, help='Number of stacking task samples')
-    parser.add_argument('--moving', type=int, default=40000, help='Number of stacking task samples')
-    parser.add_argument('--output', type=str, default='synthetic_robotic_data.json', help='Output file name')
-    
+    parser = argparse.ArgumentParser(description="Generate synthetic robotic task data.")
+    parser.add_argument("--placing", type=int, default=100000, help="Number of placing task samples")
+    parser.add_argument("--stacking", type=int, default=120000, help="Number of stacking task samples")
+    parser.add_argument("--moving", type=int, default=40000, help="Number of moving task samples")
+    parser.add_argument(
+        "--unique-placing",
+        type=int,
+        default=70000,
+        help="Number of unique-object placing task samples",
+    )
+    parser.add_argument(
+        "--unique-stacking",
+        type=int,
+        default=30000,
+        help="Number of unique-object stacking task samples",
+    )
+    parser.add_argument("--seed", type=int, default=None, help="Optional random seed for reproducibility")
+    parser.add_argument(
+        "--push-to-hub",
+        action="store_true",
+        help="Push the generated dataset to Hugging Face Hub (disabled by default)",
+    )
+    parser.add_argument(
+        "--repo-id",
+        type=str,
+        default="jan-hq/Pick-Place-Table-Reasoning-local-pos-v0.2",
+        help="Hugging Face dataset repo ID used when --push-to-hub is set",
+    )
+    parser.add_argument("--output", type=str, default="synthetic_robotic_data.json", help="Output file name")
+
     args = parser.parse_args()
-    
-    data_samples = generate_robotic_data(args.placing, args.stacking, args.moving)
-    
+
+    if args.seed is not None:
+        random.seed(args.seed)
+
+    data_samples = generate_robotic_data(
+        num_placing_samples=args.placing,
+        num_stacking_samples=args.stacking,
+        num_move_samples=args.moving,
+        number_unique_placing=args.unique_placing,
+        number_unique_stacking=args.unique_stacking,
+        push_to_hub=args.push_to_hub,
+        repo_id=args.repo_id,
+    )
+
     print(f"Generated {len(data_samples)} synthetic robotic data samples")
     print(f" - Placing tasks: {args.placing}")
     print(f" - Stacking tasks: {args.stacking}")
-    
-    print("\nSample task:")
-    print(json.dumps(data_samples[0], indent=2))
-    
-    with open(args.output, 'w') as f:
+    print(f" - Moving tasks: {args.moving}")
+    print(f" - Unique placing tasks: {args.unique_placing}")
+    print(f" - Unique stacking tasks: {args.unique_stacking}")
+
+    if data_samples:
+        print("\nSample task:")
+        print(json.dumps(data_samples[0], indent=2))
+
+    with open(args.output, "w", encoding="utf-8") as f:
         json.dump(data_samples, f, indent=2)
-    
+
     print(f"\nAll samples saved to '{args.output}'")
-    
+
 
 if __name__ == "__main__":
     main()
-    objects = [
-    {"purple-cube": [27, 29, 18]},
-    {"blue-container": [76, 65, 17]},
-    {"purple-triangular prism": [51, 55, 18]},
-    {"orange-star": [57, 65, 17]}
-    ]
-
-    tokenized_output, object_height = tokenize_desk(objects)
-    print(object_height)

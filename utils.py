@@ -1,3 +1,5 @@
+import json
+
 SYSTEM_PROMPT="""You are a spatial reasoning assistant for a Franka Panda robot with a parallel gripper. Your task is to generate precise action sequences to accomplish object manipulation tasks.
 
 ## INPUT ENVIRONMENT:
@@ -68,47 +70,70 @@ Step 7: Open gripper to finish the task.
 """
 def tokenize_desk(objects_des, grid_size=25):
     """
-    Convert object positions into a tokenized desk representation with global and local positions
-    
+    Convert object positions into a tokenized desk representation with global and local positions.
+
     Args:
-        objects_des: List of dictionaries, each containing an object name and its [x,y,z] coordinates
-                 The coordinates are in a 100x100 range
-        grid_size: The size of the global grid (default: 25x25)
-        
+        objects_des: List of dictionaries, each containing an object name ("color-type")
+            and its [x, y, z] coordinates in a 100x100 range.
+        grid_size: The size of the global grid (default: 25x25).
+
     Returns:
-        A string containing the tokenized desk representation
+        A tuple of (tokenized_desk, object_height_json).
     """
+    if grid_size <= 0 or grid_size > 100:
+        raise ValueError(f"grid_size must be between 1 and 100, got {grid_size}")
+
+    num_local_grid = 100 // grid_size
+    if num_local_grid <= 0:
+        raise ValueError(f"grid_size {grid_size} produces invalid local grid size")
+
     grid = {}
     object_height = {}
-    num_local_grid = 100//grid_size 
     for obj_dict in objects_des:
         for obj_name, coords in obj_dict.items():
+            if len(coords) != 3:
+                raise ValueError(
+                    f"Expected 3 coordinates [x, y, z] for '{obj_name}', got {coords}"
+                )
+            if "-" not in obj_name:
+                raise ValueError(
+                    f"Expected object name in 'color-object' format, got '{obj_name}'"
+                )
+
             x, y, z = coords
-            
-            global_x = min(grid_size - 1, x // num_local_grid)
-            global_y = min(grid_size - 1, y // num_local_grid)
+            global_x = max(0, min(grid_size - 1, x // num_local_grid))
+            global_y = max(0, min(grid_size - 1, y // num_local_grid))
             local_x = x % num_local_grid
             local_y = y % num_local_grid
-            
-            parts = obj_name.split("-")
-            color = parts[0].strip()
-            object_type = parts[1].strip()
+
+            color, object_type = obj_name.split("-", 1)
+            color = color.strip()
+            object_type = object_type.strip()
+            if not color or not object_type:
+                raise ValueError(
+                    f"Object color and type must be non-empty, got '{obj_name}'"
+                )
+
             position = (global_x, global_y)
             grid[position] = (color, object_type, local_x, local_y)
             object_des = f"<|{color}|><|{object_type}|>"
             object_height[object_des] = z
-    object_height = json.dumps(object_height)
+
+    object_height_json = json.dumps(object_height)
     tokenized_desk = "<desk>\n"
-    
+
     for row in range(grid_size):
         for col in range(grid_size):
             position = (row, col)
             if position in grid:
                 color, object_type, local_row, local_col = grid[position]
-                tokenized_desk += f"<|{row}-{col}|><|local-{local_row}-{local_col}|><|{color}|><|{object_type}|>"
+                tokenized_desk += (
+                    f"<|{row}-{col}|><|local-{local_row}-{local_col}|>"
+                    f"<|{color}|><|{object_type}|>"
+                )
             else:
                 tokenized_desk += f"<|{row}-{col}|><|empty|>"
         tokenized_desk += "\n"
-    
+
     tokenized_desk += "</desk>"
-    return tokenized_desk, object_height
+    return tokenized_desk, object_height_json
